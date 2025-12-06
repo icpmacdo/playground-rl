@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Raylib + Raygui UI Demo - WASM</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #0c0c1e 0%, #1a1a3e 50%, #0c0c1e 100%);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            color: #fff;
+        }
+        
+        .header {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        
+        h1 {
+            font-size: 2.5rem;
+            background: linear-gradient(90deg, #00f2ff, #ff00e5, #00f2ff);
+            background-size: 200% auto;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            animation: gradient 3s ease infinite;
+            margin-bottom: 10px;
+        }
+        
+        @keyframes gradient {
+            0% { background-position: 0% center; }
+            50% { background-position: 100% center; }
+            100% { background-position: 0% center; }
+        }
+        
+        .subtitle {
+            color: #888;
+            font-size: 1rem;
+        }
+        
+        .tech-badges {
+            margin-top: 10px;
+            display: flex;
+            gap: 10px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+        
+        .badge {
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            padding: 5px 15px;
+            border-radius: 20px;
+            font-size: 0.8rem;
+            color: #aaa;
+        }
+        
+        .canvas-container {
+            position: relative;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 
+                0 0 60px rgba(0, 242, 255, 0.3),
+                0 0 100px rgba(255, 0, 229, 0.2);
+        }
+        
+        #canvas {
+            display: block;
+            border-radius: 12px;
+        }
+        
+        .loading {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            text-align: center;
+        }
+        
+        .spinner {
+            width: 50px;
+            height: 50px;
+            border: 4px solid rgba(255, 255, 255, 0.1);
+            border-top-color: #00f2ff;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 20px;
+        }
+        
+        @keyframes spin {
+            to { transform: rotate(360deg); }
+        }
+        
+        .footer {
+            margin-top: 30px;
+            text-align: center;
+            color: #555;
+            font-size: 0.85rem;
+        }
+        
+        .footer a {
+            color: #00f2ff;
+            text-decoration: none;
+        }
+        
+        .footer a:hover {
+            text-decoration: underline;
+        }
+        
+        .info-panel {
+            margin-top: 20px;
+            background: rgba(255, 255, 255, 0.05);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            border-radius: 12px;
+            padding: 20px;
+            max-width: 800px;
+        }
+        
+        .info-panel h3 {
+            color: #00f2ff;
+            margin-bottom: 10px;
+            font-size: 1rem;
+        }
+        
+        .info-panel ul {
+            list-style: none;
+            color: #888;
+            font-size: 0.9rem;
+        }
+        
+        .info-panel li {
+            padding: 5px 0;
+            padding-left: 20px;
+            position: relative;
+        }
+        
+        .info-panel li::before {
+            content: "→";
+            position: absolute;
+            left: 0;
+            color: #ff00e5;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <h1>Raylib + Raygui UI Demo</h1>
+        <p class="subtitle">Game Engine UI • Compiled to WebAssembly</p>
+        <div class="tech-badges">
+            <span class="badge">Raylib 5.0</span>
+            <span class="badge">Raygui</span>
+            <span class="badge">Emscripten</span>
+            <span class="badge">WebAssembly</span>
+            <span class="badge">OpenGL ES 2.0</span>
+        </div>
+    </div>
+    
+    <div class="canvas-container">
+        <div class="loading" id="loading">
+            <div class="spinner"></div>
+            <p>Loading WebAssembly...</p>
+        </div>
+        <canvas id="canvas" oncontextmenu="event.preventDefault()" tabindex="-1"></canvas>
+    </div>
+    
+    <div class="info-panel">
+        <h3>About This Demo</h3>
+        <ul>
+            <li>Built entirely in C using Raylib game engine</li>
+            <li>Immediate-mode GUI (raygui) - no DOM manipulation</li>
+            <li>All rendering via WebGL (OpenGL ES 2.0)</li>
+            <li>60 FPS hardware-accelerated UI</li>
+            <li>Instant response - no framework overhead</li>
+        </ul>
+    </div>
+    
+    <div class="footer">
+        <p>
+            <a href="https://www.raylib.com/">Raylib</a> • 
+            <a href="https://github.com/raysan5/raygui">Raygui</a> • 
+            <a href="https://emscripten.org/">Emscripten</a>
+        </p>
+        <p style="margin-top: 10px;">Prototype exploring game-engine based UI development</p>
+    </div>
+
+    <script>
+        // Hide loading spinner when module is ready
+        var Module = {
+            preRun: [],
+            postRun: [],
+            print: (function() {
+                return function(text) {
+                    console.log(text);
+                };
+            })(),
+            canvas: (function() {
+                var canvas = document.getElementById('canvas');
+                return canvas;
+            })(),
+            setStatus: function(text) {
+                if (text === '') {
+                    document.getElementById('loading').style.display = 'none';
+                }
+            },
+            totalDependencies: 0,
+            monitorRunDependencies: function(left) {
+                this.totalDependencies = Math.max(this.totalDependencies, left);
+            }
+        };
+        window.onerror = function() {
+            console.error('Error loading WebAssembly');
+            document.getElementById('loading').innerHTML = '<p style="color: #ff5555;">Error loading WebAssembly. Check console.</p>';
+        };
+    </script>
+    {{{ SCRIPT }}}
+</body>
+</html>
