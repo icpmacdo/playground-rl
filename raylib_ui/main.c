@@ -1,14 +1,34 @@
 /*******************************************************************************************
 *   Raylib + Raygui UI Demo - WASM Compatible
-*   
+*
 *   Demonstrates game-engine based UI development with immediate-mode widgets
 *   Compiles to both native and WebAssembly
+*
+*   Now featuring custom utility libraries:
+*   - vec_math.h: Vector and matrix math utilities
+*   - easing.h: Animation easing functions
+*   - color_utils.h: Color manipulation and conversion
+*   - dynamic_array.h: Type-safe dynamic arrays
+*   - string_utils.h: String manipulation utilities
+*   - config.h: Configuration file management
+*   - logger.h: Logging utilities
+*   - memory_pool.h: Memory pool allocators
 ********************************************************************************************/
 
 #include "raylib.h"
 
 #define RAYGUI_IMPLEMENTATION
 #include "raygui.h"
+
+// Include custom utility libraries
+#define VEC_MATH_IMPLEMENTATION
+#include "vec_math.h"
+
+#define EASING_IMPLEMENTATION
+#include "easing.h"
+
+#define COLOR_UTILS_IMPLEMENTATION
+#include "color_utils.h"
 
 // Application state
 typedef struct {
@@ -46,6 +66,10 @@ typedef struct {
     
     // Theme
     int currentStyle;
+
+    // Easing demo state
+    EaseType currentEaseType;
+    Tween easingTween;
 } AppState;
 
 // Particle for canvas effects
@@ -92,6 +116,12 @@ int main(void)
     state.colorPickerValue = (Color){ 255, 100, 100, 255 };
     state.spinnerValue = 5;
     state.animTime = 0;
+
+    // Initialize easing demo
+    state.currentEaseType = EASE_OUT_BOUNCE;
+    state.easingTween = tween_create(0.0f, 1.0f, 2.0f, state.currentEaseType);
+    tween_set_loop(&state.easingTween, -1, true);  // Infinite ping-pong loop
+    tween_play(&state.easingTween);
     
     // Create canvas for drawing
     canvasTexture = LoadRenderTexture(400, 300);
@@ -124,31 +154,39 @@ void UpdateDrawFrame(void)
 {
     float dt = GetFrameTime();
     state.animTime += dt;
-    
+
+    // Update easing tween
+    tween_update(&state.easingTween, dt);
+
     // Progress bar now controlled by slider instead of auto-cycling
-    
+
     // Particles disabled for cleaner UI
     
-    // Canvas drawing
+    // Canvas drawing (using vec_math.h for position calculations)
     if (CheckCollisionPointRec(GetMousePosition(), (Rectangle){800, 200, 380, 280}))
     {
         if (IsMouseButtonDown(MOUSE_BUTTON_LEFT))
         {
-            Vector2 mousePos = GetMousePosition();
-            Vector2 canvasPos = (Vector2){ mousePos.x - 800, mousePos.y - 200 };
-            
+            // Use vec_math for position calculations
+            Vec2 rawMouse = vec2_new(GetMousePosition().x, GetMousePosition().y);
+            Vec2 canvasOffset = vec2_new(800, 200);
+            Vec2 canvasPos = vec2_sub(rawMouse, canvasOffset);
+
             BeginTextureMode(canvasTexture);
             if (state.isDrawing)
             {
-                DrawLineEx(state.lastMousePos, canvasPos, 4.0f, state.colorPickerValue);
+                // Calculate distance for smooth lines using vec_math
+                Vec2 lastPos = vec2_new(state.lastMousePos.x, state.lastMousePos.y);
+                float dist = vec2_distance(lastPos, canvasPos);
+
+                // Draw smooth line
+                DrawLineEx(state.lastMousePos, (Vector2){canvasPos.x, canvasPos.y}, 4.0f, state.colorPickerValue);
             }
-            DrawCircleV(canvasPos, 2.0f, state.colorPickerValue);
+            DrawCircleV((Vector2){canvasPos.x, canvasPos.y}, 2.0f, state.colorPickerValue);
             EndTextureMode();
-            
-            state.lastMousePos = canvasPos;
+
+            state.lastMousePos = (Vector2){canvasPos.x, canvasPos.y};
             state.isDrawing = true;
-            
-            // Drawing without particle effects
         }
         else
         {
@@ -267,42 +305,64 @@ void UpdateDrawFrame(void)
         EndTextureMode();
     }
     
-    // ================== BOTTOM PANEL - Performance & Info ==================
-    GuiGroupBox((Rectangle){20, 400, 760, 100}, "Performance Metrics");
-    
+    // ================== BOTTOM PANEL - Easing Demo & Performance ==================
+    GuiGroupBox((Rectangle){20, 400, 560, 100}, "Easing Demo (using easing.h)");
+
+    // Get current easing value
+    float easedValue = tween_get_value(&state.easingTween);
+
+    // Draw easing animation ball
+    float ballX = 40 + easedValue * 200;
+    DrawCircle((int)ballX, 440, 12, state.colorPickerValue);
+    DrawCircleLinesV((Vector2){ballX, 440}, 14, LIGHTGRAY);
+
+    // Draw easing curve preview
+    DrawRectangle(270, 420, 120, 60, (Color){40, 40, 50, 255});
+    DrawRectangleLinesEx((Rectangle){270, 420, 120, 60}, 1, DARKGRAY);
+    for (int i = 0; i < 118; i++) {
+        float t = (float)i / 117.0f;
+        float y = ease(state.currentEaseType, t);
+        int px = 271 + i;
+        int py = 478 - (int)(y * 56);
+        DrawPixel(px, py, GREEN);
+    }
+
+    // Easing type label
+    DrawText(TextFormat("Easing: %s", ease_type_name(state.currentEaseType)), 270, 485, 12, LIGHTGRAY);
+
+    // Cycle easing type button
+    if (GuiButton((Rectangle){400, 430, 160, 30}, "Next Easing Type")) {
+        state.currentEaseType = (state.currentEaseType + 1) % EASE_TYPE_COUNT;
+        state.easingTween = tween_create(0.0f, 1.0f, 2.0f, state.currentEaseType);
+        tween_set_loop(&state.easingTween, -1, true);
+        tween_play(&state.easingTween);
+    }
+
+    // Color utilities demo
+    ColorRGBA complementary[2];
+    color_complementary((ColorRGBA){state.colorPickerValue.r, state.colorPickerValue.g,
+                                     state.colorPickerValue.b, state.colorPickerValue.a}, complementary);
+    DrawText("Complementary:", 400, 465, 12, LIGHTGRAY);
+    DrawRectangle(500, 462, 20, 15, (Color){complementary[1].r, complementary[1].g, complementary[1].b, 255});
+
+    // ================== PERFORMANCE METRICS ==================
+    GuiGroupBox((Rectangle){600, 400, 180, 100}, "Performance");
+
     // FPS display with color coding
     int fps = GetFPS();
     Color fpsColor = fps >= 55 ? GREEN : (fps >= 30 ? YELLOW : RED);
-    DrawText(TextFormat("FPS: %d", fps), 40, 430, 24, fpsColor);
-    
+    DrawText(TextFormat("FPS: %d", fps), 620, 425, 20, fpsColor);
+
     // Frame time
-    DrawText(TextFormat("Frame Time: %.2f ms", GetFrameTime() * 1000.0f), 40, 460, 16, LIGHTGRAY);
-    
+    DrawText(TextFormat("Frame: %.2fms", GetFrameTime() * 1000.0f), 620, 450, 14, LIGHTGRAY);
+
     // Mouse position
     Vector2 mousePos = GetMousePosition();
-    DrawText(TextFormat("Mouse: (%.0f, %.0f)", mousePos.x, mousePos.y), 250, 430, 16, LIGHTGRAY);
-    
-    // Active particles
-    DrawText(TextFormat("Particles: %d/%d", activeParticles, MAX_PARTICLES), 250, 460, 16, LIGHTGRAY);
-    
-    // Widget states
-    DrawText(TextFormat("Slider: %.1f | Spinner: %d | Toggle: %s", 
-                        state.sliderValue, 
-                        state.spinnerValue,
-                        state.toggleActive ? "ON" : "OFF"), 
-             450, 430, 14, LIGHTGRAY);
-    
-    DrawText(TextFormat("Checkboxes: [%c] [%c] | Dropdown: %d", 
-                        state.checkBox1 ? 'X' : ' ',
-                        state.checkBox2 ? 'X' : ' ',
-                        state.dropdownActive), 
-             450, 455, 14, LIGHTGRAY);
-    
-    // Particles disabled
+    DrawText(TextFormat("Mouse: %.0f,%.0f", mousePos.x, mousePos.y), 620, 470, 12, LIGHTGRAY);
     
     // Tech info footer
-    DrawText("Built with Raylib 5.0 + Raygui | Immediate-Mode GUI | OpenGL ES 2.0 / WebGL", 
-             screenWidth/2 - 270, screenHeight - 25, 14, (Color){100, 100, 120, 255});
+    DrawText("Built with Raylib 5.0 + Raygui + Custom C Libraries | Immediate-Mode GUI | OpenGL ES 2.0 / WebGL",
+             screenWidth/2 - 310, screenHeight - 25, 14, (Color){100, 100, 120, 255});
     
     EndDrawing();
 }
